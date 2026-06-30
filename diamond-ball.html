@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Diamond Ball</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0a0a12;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    touch-action: none;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: none; }
+  #ui {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; flex-direction: column;
+    padding: 20px 28px;
+  }
+  .hud-top {
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  .score-block { text-align: left; }
+  .score-label {
+    font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+    color: rgba(180, 220, 255, 0.5);
+  }
+  .score-value {
+    font-size: 42px; font-weight: 700; line-height: 1;
+    background: linear-gradient(135deg, #7ee8fa, #80ff72, #ffd700);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 12px rgba(126, 232, 250, 0.4));
+  }
+  .combo-display {
+    text-align: right; min-width: 120px;
+    opacity: 0; transform: scale(0.8);
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .combo-display.active {
+    opacity: 1; transform: scale(1);
+  }
+  .combo-label {
+    font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+    color: rgba(255, 200, 100, 0.6);
+  }
+  .combo-value {
+    font-size: 36px; font-weight: 800; line-height: 1;
+    color: #ffd700;
+    text-shadow: 0 0 20px rgba(255, 215, 0, 0.8), 0 0 40px rgba(255, 150, 0, 0.4);
+  }
+  .combo-multiplier {
+    font-size: 14px; color: rgba(255, 200, 100, 0.8);
+    margin-top: 2px;
+  }
+  .lives {
+    display: flex; gap: 8px; margin-top: 12px;
+  }
+  .life {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff6b9d, #c9184a);
+    box-shadow: 0 0 8px rgba(255, 107, 157, 0.6);
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .life.lost { opacity: 0.2; transform: scale(0.6); }
+  .hud-bottom {
+    margin-top: auto;
+    display: flex; justify-content: center;
+  }
+  .wave-badge {
+    font-size: 13px; letter-spacing: 2px; text-transform: uppercase;
+    color: rgba(180, 220, 255, 0.4);
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px; padding: 6px 18px;
+  }
+  #overlay {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 5, 15, 0.85);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+    transition: opacity 0.4s;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  .panel {
+    text-align: center; max-width: 420px; padding: 40px;
+  }
+  .panel h1 {
+    font-size: 52px; font-weight: 900; letter-spacing: -1px;
+    background: linear-gradient(135deg, #7ee8fa 0%, #eec0c6 40%, #ffd700 70%, #7ee8fa 100%);
+    background-size: 200% 200%;
+    animation: shimmer 3s ease infinite;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  @keyframes shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .panel .subtitle {
+    color: rgba(180, 220, 255, 0.6); font-size: 15px;
+    margin-bottom: 32px; line-height: 1.6;
+  }
+  .panel .controls {
+    color: rgba(180, 220, 255, 0.35); font-size: 13px;
+    margin-bottom: 28px; line-height: 2;
+  }
+  .panel .controls kbd {
+    display: inline-block; padding: 2px 8px;
+    background: rgba(255,255,255,0.08); border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.12);
+    font-family: inherit; font-size: 12px;
+    color: rgba(180, 220, 255, 0.7);
+  }
+  .btn {
+    pointer-events: all; cursor: pointer;
+    font-family: inherit; font-size: 16px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase;
+    padding: 14px 48px; border: none; border-radius: 50px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    box-shadow: 0 4px 24px rgba(102, 126, 234, 0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 6px 32px rgba(102, 126, 234, 0.7); }
+  .btn:active { transform: scale(0.97); }
+  .final-score {
+    font-size: 64px; font-weight: 900;
+    background: linear-gradient(135deg, #ffd700, #ff6b9d);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 16px 0;
+  }
+  .best-score {
+    color: rgba(180, 220, 255, 0.5); font-size: 14px; margin-bottom: 24px;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div class="hud-top">
+    <div class="score-block">
+      <div class="score-label">Score</div>
+      <div class="score-value" id="scoreDisplay">0</div>
+      <div class="lives" id="livesDisplay"></div>
+    </div>
+    <div class="combo-display" id="comboDisplay">
+      <div class="combo-label">Combo</div>
+      <div class="combo-value" id="comboValue">×0</div>
+      <div class="combo-multiplier" id="comboMult"></div>
+    </div>
+  </div>
+  <div class="hud-bottom">
+    <div class="wave-badge" id="waveDisplay">Wave 1</div>
+  </div>
+</div>
+<div id="overlay">
+  <div class="panel" id="startPanel">
+    <h1>💎 Diamond Ball</h1>
+    <p class="subtitle">Collect diamonds. Dodge hazards. Build combos.<br>How rich can you get?</p>
+    <p class="controls">
+      <kbd>Mouse</kbd> or <kbd>Touch</kbd> to move &nbsp;·&nbsp;
+      <kbd>WASD</kbd> / <kbd>Arrows</kbd> also work
+    </p>
+    <button class="btn" id="startBtn">Play</button>
+  </div>
+  <div class="panel" id="gameOverPanel" style="display:none">
+    <h1>Game Over</h1>
+    <div class="final-score" id="finalScore">0</div>
+    <div class="best-score" id="bestScore"></div>
+    <button class="btn" id="restartBtn">Try Again</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('scoreDisplay');
+const comboEl = document.getElementById('comboDisplay');
+const comboValEl = document.getElementById('comboValue');
+const comboMultEl = document.getElementById('comboMult');
+const livesEl = document.getElementById('livesDisplay');
+const waveEl = document.getElementById('waveDisplay');
+const overlay = document.getElementById('overlay');
+const startPanel = document.getElementById('startPanel');
+const gameOverPanel = document.getElementById('gameOverPanel');
+const finalScoreEl = document.getElementById('finalScore');
+const bestScoreEl = document.getElementById('bestScore');
+
+let W, H, dpr;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Audio Engine (Web Audio API, procedural) ──
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.muted = false;
+  }
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.35;
+    this.master.connect(this.ctx.destination);
+  }
+  resume() {
+    this.init();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+  tone(freq, dur, type = 'sine', vol = 0.3, detune = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (detune) osc.detune.setValueAtTime(detune, t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+  noise(dur, vol = 0.15) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const len = this.ctx.sampleRate * dur;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = 800;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(t);
+  }
+  collect(combo) {
+    const base = 880 + combo * 40;
+    this.tone(base, 0.12, 'sine', 0.25);
+    this.tone(base * 1.5, 0.08, 'triangle', 0.12);
+    if (combo >= 3) this.tone(base * 2, 0.06, 'sine', 0.1);
+    if (combo >= 5) this.tone(base * 2.5, 0.05, 'sine', 0.08);
+  }
+  hit() {
+    this.tone(120, 0.3, 'sawtooth', 0.35);
+    this.tone(80, 0.4, 'square', 0.2);
+    this.noise(0.25, 0.2);
+  }
+  comboBreak() {
+    this.tone(300, 0.15, 'sine', 0.15);
+    this.tone(200, 0.2, 'sine', 0.1);
+  }
+  powerUp() {
+    this.tone(523, 0.1, 'sine', 0.2);
+    this.tone(659, 0.1, 'sine', 0.2);
+    this.tone(784, 0.15, 'sine', 0.25);
+  }
+  gameOver() {
+    this.tone(440, 0.2, 'sine', 0.2);
+    setTimeout(() => this.tone(330, 0.3, 'sine', 0.15), 150);
+    setTimeout(() => this.tone(220, 0.5, 'sine', 0.1), 350);
+  }
+}
+const audio = new AudioEngine();
+
+// ── Input ──
+const input = { x: W / 2, y: H / 2, keys: {} };
+window.addEventListener('mousemove', e => { input.x = e.clientX; input.y = e.clientY; });
+window.addEventListener('touchmove', e => {
+  e.preventDefault();
+  input.x = e.touches[0].clientX;
+  input.y = e.touches[0].clientY;
+}, { passive: false });
+window.addEventListener('touchstart', e => {
+  input.x = e.touches[0].clientX;
+  input.y = e.touches[0].clientY;
+}, { passive: true });
+window.addEventListener('keydown', e => { input.keys[e.code] = true; });
+window.addEventListener('keyup', e => { input.keys[e.code] = false; });
+
+// ── Particles ──
+const particles = [];
+function spawnParticles(x, y, count, color, speed = 4, life = 0.6) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = speed * (0.4 + Math.random() * 0.6);
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      life, maxLife: life,
+      size: 2 + Math.random() * 4,
+      color,
+      gravity: 0.05,
+    });
+  }
+}
+function spawnSparkle(x, y, count = 12) {
+  const hues = ['#ffd700', '#fff8dc', '#7ee8fa', '#ff6b9d', '#80ff72'];
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = 2 + Math.random() * 6;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      life: 0.4 + Math.random() * 0.4,
+      maxLife: 0.8,
+      size: 1 + Math.random() * 3,
+      color: hues[Math.floor(Math.random() * hues.length)],
+      gravity: 0.02,
+      sparkle: true,
+    });
+  }
+}
+
+// ── Floating text ──
+const floatTexts = [];
+function spawnFloatText(x, y, text, color = '#ffd700') {
+  floatTexts.push({ x, y, text, color, life: 1, vy: -1.5 });
+}
+
+// ── Screen shake ──
+let shakeX = 0, shakeY = 0, shakeDecay = 0;
+function addShake(intensity) {
+  shakeDecay = Math.max(shakeDecay, intensity);
+}
+
+// ── Game entities ──
+const player = {
+  x: 0, y: 0, r: 18,
+  vx: 0, vy: 0,
+  trail: [],
+  glow: 0,
+  invincible: 0,
+  magnet: 0,
+};
+
+const diamonds = [];
+const hazards = [];
+const stars = [];
+
+function initStars() {
+  stars.length = 0;
+  for (let i = 0; i < 120; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: Math.random() * 2 + 0.5,
+      alpha: Math.random() * 0.5 + 0.1,
+      twinkle: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
+function spawnDiamond() {
+  const margin = 40;
+  diamonds.push({
+    x: margin + Math.random() * (W - margin * 2),
+    y: -20,
+    r: 10 + Math.random() * 4,
+    vy: 1.5 + Math.random() * 1.5,
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.06,
+    hue: Math.random() > 0.15 ? 45 : 180,
+    value: Math.random() > 0.15 ? 10 : 50,
+    pulse: Math.random() * Math.PI * 2,
+  });
+}
+
+function spawnHazard() {
+  const margin = 50;
+  const types = ['spike', 'orb', 'mine'];
+  const type = types[Math.floor(Math.random() * types.length)];
+  hazards.push({
+    x: margin + Math.random() * (W - margin * 2),
+    y: -30,
+    r: type === 'mine' ? 14 : 16,
+    vy: 1.2 + Math.random() * 1.8 + wave * 0.05,
+    rot: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 0.04,
+    type,
+    pulse: Math.random() * Math.PI * 2,
+  });
+}
+
+// ── Game state ──
+let score = 0, bestScore = 0;
+let lives = 3;
+let combo = 0, comboTimer = 0;
+let wave = 1, waveTimer = 0;
+let spawnTimer = 0, hazardTimer = 0;
+let playing = false;
+let gameTime = 0;
+let flashAlpha = 0;
+
+try { bestScore = parseInt(localStorage.getItem('diamondBallBest') || '0', 10); } catch (_) {}
+
+function resetGame() {
+  score = 0; lives = 3; combo = 0; comboTimer = 0;
+  wave = 1; waveTimer = 0; spawnTimer = 0; hazardTimer = 0;
+  gameTime = 0; flashAlpha = 0;
+  player.x = W / 2; player.y = H / 2;
+  player.vx = 0; player.vy = 0;
+  player.trail = []; player.glow = 0;
+  player.invincible = 0; player.magnet = 0;
+  diamonds.length = 0; hazards.length = 0;
+  particles.length = 0; floatTexts.length = 0;
+  shakeX = 0; shakeY = 0; shakeDecay = 0;
+  initStars();
+  updateHUD();
+}
+
+function updateHUD() {
+  scoreEl.textContent = score.toLocaleString();
+  waveEl.textContent = 'Wave ' + wave;
+  livesEl.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const el = document.createElement('div');
+    el.className = 'life' + (i >= lives ? ' lost' : '');
+    livesEl.appendChild(el);
+  }
+  if (combo >= 2) {
+    comboEl.classList.add('active');
+    comboValEl.textContent = '×' + combo;
+    const mult = getComboMultiplier();
+    comboMultEl.textContent = mult + '× points';
+  } else {
+    comboEl.classList.remove('active');
+  }
+}
+
+function getComboMultiplier() {
+  if (combo >= 20) return 5;
+  if (combo >= 10) return 3;
+  if (combo >= 5) return 2;
+  return 1;
+}
+
+function startGame() {
+  audio.resume();
+  resetGame();
+  playing = true;
+  overlay.classList.add('hidden');
+  startPanel.style.display = 'none';
+  gameOverPanel.style.display = 'none';
+}
+
+function endGame() {
+  playing = false;
+  audio.gameOver();
+  if (score > bestScore) {
+    bestScore = score;
+    try { localStorage.setItem('diamondBallBest', bestScore); } catch (_) {}
+  }
+  finalScoreEl.textContent = score.toLocaleString();
+  bestScoreEl.textContent = 'Best: ' + bestScore.toLocaleString();
+  overlay.classList.remove('hidden');
+  startPanel.style.display = 'none';
+  gameOverPanel.style.display = 'block';
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+
+// ── Update ──
+function update(dt) {
+  if (!playing) return;
+  gameTime += dt;
+
+  // Player movement
+  const speed = 0.12;
+  let tx = input.x, ty = input.y;
+  if (input.keys['ArrowLeft'] || input.keys['KeyA']) tx = player.x - 200;
+  if (input.keys['ArrowRight'] || input.keys['KeyD']) tx = player.x + 200;
+  if (input.keys['ArrowUp'] || input.keys['KeyW']) ty = player.y - 200;
+  if (input.keys['ArrowDown'] || input.keys['KeyS']) ty = player.y + 200;
+
+  player.vx += (tx - player.x) * speed;
+  player.vy += (ty - player.y) * speed;
+  player.vx *= 0.85;
+  player.vy *= 0.85;
+  player.x += player.vx;
+  player.y += player.vy;
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+  player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+
+  // Trail
+  player.trail.unshift({ x: player.x, y: player.y });
+  if (player.trail.length > 20) player.trail.pop();
+
+  if (player.invincible > 0) player.invincible -= dt;
+  if (player.magnet > 0) player.magnet -= dt;
+  if (player.glow > 0) player.glow -= dt;
+
+  // Combo timer
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0 && combo > 0) {
+      combo = 0;
+      updateHUD();
+    }
+  }
+
+  // Wave progression
+  waveTimer += dt;
+  if (waveTimer > 15) {
+    wave++;
+    waveTimer = 0;
+    updateHUD();
+  }
+
+  // Spawning
+  spawnTimer -= dt;
+  const spawnRate = Math.max(0.3, 1.2 - wave * 0.08);
+  if (spawnTimer <= 0) {
+    spawnDiamond();
+    spawnTimer = spawnRate;
+  }
+
+  hazardTimer -= dt;
+  const hazardRate = Math.max(0.8, 2.5 - wave * 0.15);
+  if (hazardTimer <= 0) {
+    spawnHazard();
+    hazardTimer = hazardRate;
+  }
+
+  // Update diamonds
+  for (let i = diamonds.length - 1; i >= 0; i--) {
+    const d = diamonds[i];
+    d.y += d.vy;
+    d.rot += d.rotSpeed;
+    d.pulse += dt * 4;
+
+    // Magnet effect
+    if (player.magnet > 0) {
+      const dx = player.x - d.x, dy = player.y - d.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 200) {
+        d.x += dx * 0.08;
+        d.y += dy * 0.08;
+      }
+    }
+
+    if (d.y > H + 30) { diamonds.splice(i, 1); continue; }
+
+    const dist = Math.hypot(player.x - d.x, player.y - d.y);
+    if (dist < player.r + d.r) {
+      combo++;
+      comboTimer = 2.5;
+      const mult = getComboMultiplier();
+      const pts = d.value * mult;
+      score += pts;
+      player.glow = 0.3;
+      audio.collect(combo);
+      spawnSparkle(d.x, d.y, 8 + combo * 2);
+      spawnFloatText(d.x, d.y - 10, '+' + pts, d.value > 10 ? '#7ee8fa' : '#ffd700');
+      if (combo >= 5 && combo % 5 === 0) {
+        spawnFloatText(d.x, d.y - 30, combo + ' COMBO!', '#ff6b9d');
+        addShake(3);
+      }
+      if (d.value >= 50) {
+        player.magnet = 3;
+        audio.powerUp();
+        spawnFloatText(d.x, d.y - 50, 'MAGNET!', '#7ee8fa');
+      }
+      diamonds.splice(i, 1);
+      updateHUD();
+    }
+  }
+
+  // Update hazards
+  for (let i = hazards.length - 1; i >= 0; i--) {
+    const h = hazards[i];
+    h.y += h.vy;
+    h.rot += h.rotSpeed;
+    h.pulse += dt * 5;
+
+    if (h.y > H + 40) { hazards.splice(i, 1); continue; }
+
+    if (player.invincible <= 0) {
+      const dist = Math.hypot(player.x - h.x, player.y - h.y);
+      if (dist < player.r + h.r - 4) {
+        lives--;
+        combo = 0;
+        comboTimer = 0;
+        player.invincible = 1.5;
+        flashAlpha = 0.4;
+        addShake(12);
+        audio.hit();
+        audio.comboBreak();
+        spawnParticles(h.x, h.y, 20, '#ff4466', 6, 0.5);
+        spawnParticles(player.x, player.y, 15, '#ff6b9d', 5, 0.4);
+        updateHUD();
+        if (lives <= 0) { endGame(); return; }
+      }
+    }
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += p.gravity || 0;
+    p.vx *= 0.98;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Float texts
+  for (let i = floatTexts.length - 1; i >= 0; i--) {
+    const f = floatTexts[i];
+    f.y += f.vy;
+    f.life -= dt;
+    if (f.life <= 0) floatTexts.splice(i, 1);
+  }
+
+  // Screen shake
+  if (shakeDecay > 0) {
+    shakeX = (Math.random() - 0.5) * shakeDecay * 2;
+    shakeY = (Math.random() - 0.5) * shakeDecay * 2;
+    shakeDecay *= 0.88;
+    if (shakeDecay < 0.3) { shakeDecay = 0; shakeX = 0; shakeY = 0; }
+  }
+
+  if (flashAlpha > 0) flashAlpha -= dt * 2;
+}
+
+// ── Draw helpers ──
+function drawDiamondShape(x, y, size, rot, hue, alpha = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createLinearGradient(-size, -size, size, size);
+  grad.addColorStop(0, `hsl(${hue}, 90%, 75%)`);
+  grad.addColorStop(0.5, `hsl(${hue + 20}, 100%, 90%)`);
+  grad.addColorStop(1, `hsl(${hue}, 80%, 55%)`);
+  ctx.fillStyle = grad;
+  ctx.shadowColor = `hsl(${hue}, 100%, 70%)`;
+  ctx.shadowBlur = 15;
+  ctx.beginPath();
+  ctx.moveTo(0, -size);
+  ctx.lineTo(size * 0.7, 0);
+  ctx.lineTo(0, size);
+  ctx.lineTo(-size * 0.7, 0);
+  ctx.closePath();
+  ctx.fill();
+  // Facet highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.7);
+  ctx.lineTo(size * 0.3, -size * 0.1);
+  ctx.lineTo(0, size * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHazard(h) {
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  ctx.rotate(h.rot);
+  const pulse = 1 + Math.sin(h.pulse) * 0.1;
+
+  if (h.type === 'spike') {
+    ctx.shadowColor = '#ff2244';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#cc1133';
+    const s = h.r * pulse;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const r = i % 2 === 0 ? s : s * 0.5;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (h.type === 'orb') {
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, h.r * pulse);
+    grad.addColorStop(0, '#ff6688');
+    grad.addColorStop(0.6, '#cc1144');
+    grad.addColorStop(1, '#660022');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = '#ff4466';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0, 0, h.r * pulse, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#442244';
+    ctx.strokeStyle = '#ff4466';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#ff2244';
+    ctx.shadowBlur = 10;
+    const s = h.r * pulse;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = i % 2 === 0 ? s : s * 0.55;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Blinking core
+    if (Math.sin(h.pulse * 3) > 0) {
+      ctx.fillStyle = '#ff2244';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPlayer() {
+  const { x, y, r, trail, invincible } = player;
+  const blink = invincible > 0 && Math.sin(gameTime * 20) > 0;
+
+  // Trail
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const t = trail[i];
+    const alpha = (1 - i / trail.length) * 0.3;
+    const size = r * (1 - i / trail.length * 0.5);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#667eea';
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (blink) return;
+
+  // Outer glow
+  const glowSize = r + 12 + player.glow * 20;
+  const glowGrad = ctx.createRadialGradient(x, y, r * 0.5, x, y, glowSize);
+  glowGrad.addColorStop(0, 'rgba(126, 232, 250, 0.6)');
+  glowGrad.addColorStop(0.5, 'rgba(102, 126, 234, 0.3)');
+  glowGrad.addColorStop(1, 'rgba(102, 126, 234, 0)');
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(x, y, glowSize, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ball body
+  const bodyGrad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+  bodyGrad.addColorStop(0, '#b8d4ff');
+  bodyGrad.addColorStop(0.4, '#667eea');
+  bodyGrad.addColorStop(1, '#4a3f8a');
+  ctx.fillStyle = bodyGrad;
+  ctx.shadowColor = '#7ee8fa';
+  ctx.shadowBlur = 20 + player.glow * 30;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Magnet ring
+  if (player.magnet > 0) {
+    ctx.strokeStyle = `rgba(126, 232, 250, ${0.3 + Math.sin(gameTime * 6) * 0.2})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, 200, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// ── Render ──
+function render() {
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  // Background
+  const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
+  bgGrad.addColorStop(0, '#12122a');
+  bgGrad.addColorStop(0.5, '#0a0a18');
+  bgGrad.addColorStop(1, '#050510');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(-10, -10, W + 20, H + 20);
+
+  // Stars
+  for (const s of stars) {
+    const tw = s.alpha + Math.sin(s.twinkle + gameTime * 2) * 0.15;
+    ctx.globalAlpha = Math.max(0, tw);
+    ctx.fillStyle = '#ccd6ff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Ambient orbs
+  for (let i = 0; i < 3; i++) {
+    const ox = W * (0.2 + i * 0.3) + Math.sin(gameTime * 0.3 + i) * 50;
+    const oy = H * 0.5 + Math.cos(gameTime * 0.2 + i * 2) * 80;
+    const grad = ctx.createRadialGradient(ox, oy, 0, ox, oy, 150);
+    grad.addColorStop(0, `rgba(${80 + i * 30}, ${60 + i * 20}, ${180 - i * 30}, 0.06)`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(ox - 150, oy - 150, 300, 300);
+  }
+
+  // Diamonds
+  for (const d of diamonds) {
+    const pulse = 1 + Math.sin(d.pulse) * 0.08;
+    drawDiamondShape(d.x, d.y, d.r * pulse, d.rot, d.hue);
+  }
+
+  // Hazards
+  for (const h of hazards) drawHazard(h);
+
+  // Player
+  drawPlayer();
+
+  // Particles
+  for (const p of particles) {
+    const alpha = p.life / p.maxLife;
+    ctx.globalAlpha = alpha;
+    if (p.sparkle) {
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.life * 8);
+      const s = p.size * alpha;
+      ctx.fillRect(-s / 2, -s / 2, s, s);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  // Float texts
+  for (const f of floatTexts) {
+    ctx.globalAlpha = f.life;
+    ctx.font = 'bold 18px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = f.color;
+    ctx.shadowBlur = 8;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  // Damage flash
+  if (flashAlpha > 0) {
+    ctx.fillStyle = `rgba(255, 50, 80, ${flashAlpha})`;
+    ctx.fillRect(-10, -10, W + 20, H + 20);
+  }
+
+  ctx.restore();
+}
+
+// ── Game loop ──
+let lastTime = 0;
+function loop(time) {
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+initStars();
+updateHUD();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
